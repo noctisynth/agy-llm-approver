@@ -1,7 +1,17 @@
 #!/usr/bin/env sh
 set -eu
 
-SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+SOURCE="$0"
+while [ -L "$SOURCE" ]; do
+  DIR=$(CDPATH= cd -- "$(dirname -- "$SOURCE")" && pwd)
+  TARGET=$(readlink "$SOURCE")
+  case "$TARGET" in
+    /*) SOURCE="$TARGET" ;;
+    *) SOURCE="$DIR/$TARGET" ;;
+  esac
+done
+
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$SOURCE")" && pwd)
 ROOT="$(dirname -- "$SCRIPT_DIR")"
 ENTRY="$ROOT/dist/cli.js"
 
@@ -14,6 +24,8 @@ if command -v bun >/dev/null 2>&1; then
   exec bun "$ENTRY" "$@"
 elif [ -x "/opt/homebrew/bin/bun" ]; then
   exec /opt/homebrew/bin/bun "$ENTRY" "$@"
+elif [ -x "$HOME/.bun/bin/bun" ]; then
+  exec "$HOME/.bun/bin/bun" "$ENTRY" "$@"
 elif command -v node >/dev/null 2>&1; then
   exec node "$ENTRY" "$@"
 else

@@ -1,4 +1,5 @@
 node_modules/
 plugin/dist/
+artifacts/
 *.local.json
 .DS_Store

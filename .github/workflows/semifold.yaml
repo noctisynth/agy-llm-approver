@@ -1,0 +1,45 @@
+name: Semifold
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: semifold-main
+  cancel-in-progress: false
+
+jobs:
+  quality:
+    uses: ./.github/workflows/quality.yaml
+
+  release:
+    needs: quality
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.SEMIFOLD_TOKEN || github.token }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: noctisynth/setup-semifold@9dc3b2e2f25d5db332322b29c3d3436c857ca1d9
+        with:
+          version: '0.3.4'
+      - uses: actions/download-artifact@v4
+        with:
+          name: agy-llm-approver-${{ github.sha }}
+          path: artifacts
+      - name: Restore prebuilt plugin dist
+        run: tar -xzf artifacts/agy-llm-approver.tar.gz plugin/dist
+      - name: Version or publish
+        run: semifold ci
+        env:
+          GITHUB_TOKEN: ${{ secrets.SEMIFOLD_TOKEN || github.token }}

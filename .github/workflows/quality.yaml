@@ -1,0 +1,38 @@
+name: Quality
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - uses: noctisynth/setup-semifold@9dc3b2e2f25d5db332322b29c3d3436c857ca1d9
+        with:
+          version: '0.3.4'
+      - name: Check release configuration
+        run: |
+          semifold config sync --check
+          node scripts/sync-plugin-version.mjs --check
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+      - name: Package checked plugin
+        run: |
+          mkdir -p artifacts
+          tar -czf artifacts/agy-llm-approver.tar.gz plugin/plugin.json plugin/hooks.json plugin/bin plugin/dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agy-llm-approver-${{ github.sha }}
+          path: artifacts/agy-llm-approver.tar.gz
+          if-no-files-found: error
