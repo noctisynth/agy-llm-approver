@@ -1,5 +1,5 @@
 {
   "name": "agy-llm-approver",
   "description": "Automatic LLM-based approval for high-privilege Antigravity tool calls",
-  "version": "0.1.0"
+  "version": "0.1.1"
 }

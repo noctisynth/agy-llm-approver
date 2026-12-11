@@ -1,6 +1,6 @@
 {
   "name": "agy-llm-approver",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Automatic LLM-based approval plugin for high-privilege Google Antigravity (agy) tool calls",
   "type": "module",
   "bin": {
