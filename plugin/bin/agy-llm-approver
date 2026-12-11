@@ -1,0 +1,22 @@
+#!/usr/bin/env sh
+set -eu
+
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+ROOT="$(dirname -- "$SCRIPT_DIR")"
+ENTRY="$ROOT/dist/cli.js"
+
+if [ ! -f "$ENTRY" ]; then
+  echo "agy-llm-approver build artifact missing. Run 'bun run build' first." >&2
+  exit 1
+fi
+
+if command -v bun >/dev/null 2>&1; then
+  exec bun "$ENTRY" "$@"
+elif [ -x "/opt/homebrew/bin/bun" ]; then
+  exec /opt/homebrew/bin/bun "$ENTRY" "$@"
+elif command -v node >/dev/null 2>&1; then
+  exec node "$ENTRY" "$@"
+else
+  echo "Neither bun nor node runtime found." >&2
+  exit 1
+fi

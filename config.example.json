@@ -1,0 +1,70 @@
+{
+  "mode": "balanced",
+  "onReviewerError": "ask",
+  "trustSandboxedCommands": true,
+  "emitPermissionOverrides": true,
+  "redactForReviewer": true,
+  "totalTimeoutMs": 18000,
+  "cache": {
+    "enabled": true,
+    "ttlMs": 600000,
+    "maxEntries": 500
+  },
+  "audit": {
+    "enabled": true
+  },
+  "rules": {
+    "enableDefaultDenyRules": true,
+    "allow": [],
+    "deny": [],
+    "review": []
+  },
+  "reviewers": [
+    {
+      "id": "openai-primary",
+      "provider": "openai",
+      "model": "gpt-4.1-mini",
+      "apiKey": "${OPENAI_API_KEY}",
+      "apiMode": "chat",
+      "timeoutMs": 8000
+    },
+    {
+      "id": "openrouter-or-proxy",
+      "provider": "openai-compatible",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "model": "google/gemini-2.5-flash",
+      "apiKey": "${OPENROUTER_API_KEY}",
+      "supportsStructuredOutputs": false,
+      "reasoningEffort": "none",
+      "timeoutMs": 8000
+    },
+    {
+      "id": "anthropic-fallback",
+      "provider": "anthropic",
+      "model": "claude-haiku-4-5",
+      "apiKey": "${ANTHROPIC_API_KEY}",
+      "timeoutMs": 8000
+    },
+    {
+      "id": "gemini-fallback",
+      "provider": "gemini",
+      "model": "gemini-2.5-flash",
+      "apiKey": "${GEMINI_API_KEY}",
+      "timeoutMs": 8000
+    },
+    {
+      "id": "local-ollama",
+      "provider": "ollama",
+      "baseUrl": "http://127.0.0.1:11434",
+      "model": "qwen2.5-coder:7b",
+      "think": false,
+      "timeoutMs": 6000
+    },
+    {
+      "id": "custom-cli",
+      "provider": "cli",
+      "command": ["my-reviewer-cli", "--json"],
+      "timeoutMs": 8000
+    }
+  ]
+}

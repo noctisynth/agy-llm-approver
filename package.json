@@ -1,0 +1,29 @@
+{
+  "name": "agy-llm-approver",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "rm -rf plugin/dist && bun build src/entry/hook.ts src/entry/cli.ts --outdir plugin/dist --target node --format esm --splitting",
+    "test": "bun test",
+    "lint": "bunx biome check .",
+    "format": "bunx biome format --write .",
+    "typecheck": "bunx tsrs --noEmit",
+    "check": "bun run lint && bun run typecheck && bun run build && bun run test",
+    "cli": "bun plugin/dist/cli.js"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.119",
+    "@ai-sdk/google": "^4.0.138",
+    "@ai-sdk/openai": "^4.0.133",
+    "@ai-sdk/openai-compatible": "^3.0.104",
+    "ai": "^7.1.4",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
+    "@types/bun": "^1.4.5",
+    "@types/node": "^26.6.12",
+    "tsrs": "^7.1.0-rc.3"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "agy-llm-approver": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|write_file|edit_file|call_mcp_tool",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./bin/run-hook.sh",
+            "timeout": 25
+          }
+        ]
+      }
+    ]
+  }
+}
