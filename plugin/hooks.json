@@ -7,7 +7,7 @@
           {
             "type": "command",
             "command": "./bin/run-hook.sh",
-            "timeout": 25
+            "timeout": 40
           }
         ]
       }

@@ -20,7 +20,7 @@ const STARTER_CONFIG = {
   trustSandboxedCommands: true,
   emitPermissionOverrides: true,
   redactForReviewer: true,
-  totalTimeoutMs: 18000,
+  totalTimeoutMs: 30000,
   cache: {
     enabled: true,
     ttlMs: 600000,
@@ -43,7 +43,7 @@ const STARTER_CONFIG = {
       model: 'gpt-4.1-mini',
       // biome-ignore lint/suspicious/noTemplateCurlyInString: runtime config placeholder
       apiKey: '${OPENAI_API_KEY}',
-      timeoutMs: 8000,
+      timeoutMs: 20000,
     },
     {
       id: 'fallback-ollama',
@@ -51,7 +51,7 @@ const STARTER_CONFIG = {
       baseUrl: 'http://127.0.0.1:11434',
       model: 'qwen2.5-coder:7b',
       think: false,
-      timeoutMs: 6000,
+      timeoutMs: 15000,
     },
   ],
 };

@@ -357,7 +357,7 @@ export async function runReviewFallbackChain(
       break;
     }
 
-    const perAttemptMs = Math.min(target.timeoutMs ?? 8000, remainingTotalMs);
+    const perAttemptMs = Math.min(target.timeoutMs ?? 30_000, remainingTotalMs);
     const controller = new AbortController();
     const timer = setTimeout(() => {
       controller.abort(new Error(`Timed out after ${perAttemptMs}ms`));

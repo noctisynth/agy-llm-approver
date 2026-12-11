@@ -78,7 +78,7 @@ agy-llm-approver init
       "model": "gpt-4.1-mini",
       "apiKey": "${OPENAI_API_KEY}",
       "apiMode": "chat",
-      "timeoutMs": 8000
+      "timeoutMs": 20000
     },
     {
       "id": "local-ollama",
@@ -86,7 +86,7 @@ agy-llm-approver init
       "baseUrl": "http://127.0.0.1:11434",
       "model": "qwen2.5-coder:7b",
       "think": false,
-      "timeoutMs": 6000
+      "timeoutMs": 15000
     }
   ]
 }

@@ -110,7 +110,7 @@ export const DEFAULT_CONFIG: ApproverConfig = {
   trustSandboxedCommands: true,
   emitPermissionOverrides: true,
   redactForReviewer: true,
-  totalTimeoutMs: 18_000,
+  totalTimeoutMs: 30_000,
   cache: {
     enabled: true,
     ttlMs: 600_000,
