@@ -28,4 +28,25 @@ describe('redactor', () => {
     expect(out.nested.safe).toBe('ok');
     expect(out.nested.cmd).toBe('[REDACTED_TOKEN]');
   });
+
+  test('redacts serialized JSON credential fields, quoted assignments with spaces/&, and stays linear on malformed input', () => {
+    const raw =
+      'payload={"password":"dummy-value","api_key":"secret-abc","safe":"ok"} token="my secret & key" api_key=\'another secret value\'';
+    const redacted = redactText(raw);
+    expect(redacted).not.toContain('dummy-value');
+    expect(redacted).not.toContain('secret-abc');
+    expect(redacted).not.toContain('my secret & key');
+    expect(redacted).not.toContain('another secret value');
+    expect(redacted).toContain('"password": "[REDACTED]"');
+    expect(redacted).toContain('"api_key": "[REDACTED]"');
+    expect(redacted).toContain('token="[REDACTED]"');
+    expect(redacted).toContain("api_key='[REDACTED]'");
+    expect(redacted).toContain('"safe":"ok"');
+
+    // Malformed unclosed JSON string must run in linear time (no backtracking).
+    const malformed = `"password":"${'a'.repeat(5000)}`;
+    const started = performance.now();
+    redactText(malformed);
+    expect(performance.now() - started).toBeLessThan(20);
+  });
 });

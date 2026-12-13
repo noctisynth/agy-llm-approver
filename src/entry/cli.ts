@@ -29,6 +29,13 @@ const STARTER_CONFIG = {
   audit: {
     enabled: true,
   },
+  context: {
+    enabled: true,
+    maxTailBytes: 65536,
+    maxUserMessages: 3,
+    maxEvidenceEntries: 4,
+    maxEntryChars: 600,
+  },
   rules: {
     enableDefaultDenyRules: true,
     allow: [],

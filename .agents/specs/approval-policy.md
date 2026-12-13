@@ -34,22 +34,25 @@
 
 | 评审结果 | `nonblocking`（全自动无阻塞） | `balanced`（分级折中，默认） | `strict`（保守） |
 | --- | --- | --- | --- |
-| 低风险且符合 `lastUserInput` | `auto_approve` | `auto_approve` | `auto_approve` |
-| 中风险但可改写/可沙箱替代 | `deny`（附替代建议，让主 Agent 自修正） | `deny`（附替代建议） | `ask` |
-| 高风险 / 不可逆破坏 / 明显越权 | `deny`（阻断并解释原因，不弹窗卡死） | `ask`（或 `force_ask`） | `force_ask` / `deny` |
+| 低风险且符合授权 | `auto_approve` | `auto_approve` | `auto_approve` |
+| 中风险且评审放行 | `auto_approve` | `auto_approve` | `ask` |
+| 高风险且用户充分授权（`userAuthorization` 为 `medium`/`high`，范围受控） | `auto_approve` | `auto_approve` | `ask` |
+| 高风险但授权不足（`low`/`unknown`）或 `escalate` | `deny`（附替代建议，不弹窗卡死） | `ask` | `force_ask` / `ask` |
+| 严重风险（`critical`）或评审明确 `deny` | `deny`（阻断并解释原因） | `deny`（`critical` 放行转 `force_ask`） | `deny` / `force_ask` |
 | 评审模型全部失败或超时 | `deny`（默认，保持无阻塞；可通过 `onReviewerError: "ask"` 覆盖） | `ask` | `force_ask` |
 
 ## 3. 评审模型接口与上下文
 
 1. **多后端支持**：通过统一配置支持主流云模型提供商、任意 OpenAI 兼容网关、本地 Ollama，以及自定义 CLI 评审命令；配置了自定义 `baseUrl` 的本地网关可免 Key 运行，`openai` 与 `openai-compatible` 支持可选 `reasoningEffort`（`openai-compatible` 另支持 `supportsStructuredOutputs` 开关）。
 2. **Fallback 链**：支持按顺序配置多个评审模型；单个模型超时、限流、HTTP 5xx 或输出无法解析为合法结构时自动切换下一候选。
-3. **评审输入**：仅传递审批所需的最小充分上下文，包括 `lastUserInput`、`cwd`、`workspacePaths`、`toolCall.name`、`toolCall.args` 及触发慢路径的原因标签；默认不读取整份会话历史，避免延迟与隐私面扩大。
-4. **结构化输出**：评审模型必须产出可校验的 JSON：
+3. **评审输入与信任边界**：传递审批所需的最小充分上下文，包括 `mode`、`lastUserInput`、`cwd`、`workspacePaths`、`toolCall.name`、`toolCall.args` 及触发慢路径的原因标签；慢路径默认仅按固定字节窗口（默认 64KB）从 `transcriptPath` 尾部提取精简、脱敏后的近期上下文，严格区分**可信来源**（`trustedUserMessages`，可建立授权）与**不可信证据**（`recentEvidence`，如助手回复与工具结果摘要，仅用于指代消解与实现细节，绝不能单方面建立或扩大授权），不读取整份会话历史。
+4. **结构化输出**：评审模型必须将“固有风险”与“用户授权程度”作为两个独立正交维度评估，产出可校验的 JSON：
    - `verdict`: `"allow" | "deny" | "escalate"`
    - `risk`: `"low" | "medium" | "high" | "critical"`
+   - `userAuthorization`: `"unknown" | "low" | "medium" | "high"`
    - `reason`: 面向主 Agent 或用户的简洁中文/英文说明
-   - `suggestedAlternative`（可选）：当判定为 `deny` 时给主 Agent 的安全替代建议
-5. **映射回 AGY 协议**：由纯策略层将 `(verdict, risk, mode)` 映射为 AGY `PreToolUse` 所需的 `{ decision, reason, permissionOverrides? }`。其中本地快路径透传返回 `decision: "allow"`；经评审通过、会话缓存命中或命中自定义 `rules.allow` 的主动审批放行返回 `decision: "auto_approve"`，并在开启 `emitPermissionOverrides` 时附带对应工具的精确 `permissionOverrides`（`command(...)`、`mcp(<server>/<tool>)`、`write_file(<path>)`）。
+   - `suggestedAlternative`（可选）：当判定为 `deny` 或 `escalate` 时给主 Agent 的安全替代建议
+5. **映射回 AGY 协议**：由纯策略层将 `(verdict, risk, userAuthorization, mode)` 映射为 AGY `PreToolUse` 所需的 `{ decision, reason, permissionOverrides? }`。其中本地快路径透传返回 `decision: "allow"`；经评审通过、会话缓存命中或命中自定义 `rules.allow` 的主动审批放行返回 `decision: "auto_approve"`，并在开启 `emitPermissionOverrides` 时附带对应工具的精确 `permissionOverrides`（`command(...)`、`mcp(<server>/<tool>)`、`write_file(<path>)`）。
 
 ## 4. 缓存、审计与失败兜底
 

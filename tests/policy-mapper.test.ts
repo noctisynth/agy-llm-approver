@@ -5,6 +5,7 @@ import {
   buildPermissionOverrides,
   mapOutcomeToHookOutput,
 } from '../src/domain/policy-mapper.js';
+import { redactText } from '../src/domain/redactor.js';
 
 const cmdToolCall = {
   name: 'run_command',
@@ -20,6 +21,7 @@ describe('mapOutcomeToHookOutput', () => {
       result: {
         verdict: 'allow',
         risk: 'low',
+        userAuthorization: 'high',
         reason: 'Safe read-only HTTP check.',
       },
     };
@@ -33,6 +35,9 @@ describe('mapOutcomeToHookOutput', () => {
     expect(out.permissionOverrides).toEqual([
       'command(curl -I https://example.com)',
     ]);
+    expect(redactText(out.reason ?? '')).toContain(
+      '[test-model | low | authz high]',
+    );
   });
 
   test('attaches mcp(server/tool) permissionOverrides for call_mcp_tool and skips incomplete targets', () => {
@@ -43,6 +48,7 @@ describe('mapOutcomeToHookOutput', () => {
       result: {
         verdict: 'allow',
         risk: 'low',
+        userAuthorization: 'high',
         reason: 'Read-only MCP query.',
       },
     };
@@ -114,6 +120,7 @@ describe('mapOutcomeToHookOutput', () => {
       result: {
         verdict: 'escalate',
         risk: 'high',
+        userAuthorization: 'low',
         reason: 'Modifies host state.',
         suggestedAlternative: 'Write output to workspace directory instead.',
       },
@@ -134,6 +141,7 @@ describe('mapOutcomeToHookOutput', () => {
       result: {
         verdict: 'allow',
         risk: 'critical',
+        userAuthorization: 'high',
         reason: 'Risky override.',
       },
     };
@@ -155,6 +163,7 @@ describe('mapOutcomeToHookOutput', () => {
       result: {
         verdict: 'allow',
         risk: 'medium',
+        userAuthorization: 'medium',
         reason: 'Installs global binary.',
       },
     };
@@ -174,6 +183,7 @@ describe('mapOutcomeToHookOutput', () => {
       result: {
         verdict: 'escalate',
         risk: 'medium',
+        userAuthorization: 'low',
         reason: 'Needs operator confirmation.',
       },
     };
@@ -234,5 +244,106 @@ describe('mapOutcomeToHookOutput', () => {
         toolCall: cmdToolCall,
       }).decision,
     ).toBe('force_ask');
+  });
+
+  test('enforces risk x userAuthorization matrix for high-risk actions and explicit denials', () => {
+    const pushToolCall = {
+      name: 'run_command',
+      args: { CommandLine: 'git push origin main', BypassSandbox: true },
+    };
+
+    const authorizedHigh: ReviewOutcome = {
+      ok: true,
+      reviewerId: 'test-model',
+      latencyMs: 90,
+      result: {
+        verdict: 'allow',
+        risk: 'high',
+        userAuthorization: 'high',
+        reason: 'User explicitly requested pushing main to origin.',
+      },
+    };
+
+    expect(
+      mapOutcomeToHookOutput({
+        outcome: authorizedHigh,
+        mode: 'nonblocking',
+        config: { ...DEFAULT_CONFIG, mode: 'nonblocking' },
+        toolCall: pushToolCall,
+      }),
+    ).toMatchObject({
+      decision: 'auto_approve',
+      permissionOverrides: ['command(git push origin main)'],
+    });
+
+    expect(
+      mapOutcomeToHookOutput({
+        outcome: authorizedHigh,
+        mode: 'balanced',
+        config: DEFAULT_CONFIG,
+        toolCall: pushToolCall,
+      }).decision,
+    ).toBe('auto_approve');
+
+    expect(
+      mapOutcomeToHookOutput({
+        outcome: authorizedHigh,
+        mode: 'strict',
+        config: { ...DEFAULT_CONFIG, mode: 'strict' },
+        toolCall: pushToolCall,
+      }).decision,
+    ).toBe('ask');
+
+    const unauthorizedHigh: ReviewOutcome = {
+      ok: true,
+      reviewerId: 'test-model',
+      latencyMs: 90,
+      result: {
+        verdict: 'allow',
+        risk: 'high',
+        userAuthorization: 'unknown',
+        reason: 'No explicit user authorization.',
+      },
+    };
+
+    expect(
+      mapOutcomeToHookOutput({
+        outcome: unauthorizedHigh,
+        mode: 'nonblocking',
+        config: { ...DEFAULT_CONFIG, mode: 'nonblocking' },
+        toolCall: pushToolCall,
+      }).decision,
+    ).toBe('deny');
+
+    expect(
+      mapOutcomeToHookOutput({
+        outcome: unauthorizedHigh,
+        mode: 'balanced',
+        config: DEFAULT_CONFIG,
+        toolCall: pushToolCall,
+      }).decision,
+    ).toBe('ask');
+
+    const explicitDenyWithHighAuth: ReviewOutcome = {
+      ok: true,
+      reviewerId: 'test-model',
+      latencyMs: 60,
+      result: {
+        verdict: 'deny',
+        risk: 'high',
+        userAuthorization: 'high',
+        reason: 'Unrequested --force flag on shared branch.',
+        suggestedAlternative: 'Use git push origin main without --force.',
+      },
+    };
+
+    expect(
+      mapOutcomeToHookOutput({
+        outcome: explicitDenyWithHighAuth,
+        mode: 'nonblocking',
+        config: { ...DEFAULT_CONFIG, mode: 'nonblocking' },
+        toolCall: pushToolCall,
+      }).decision,
+    ).toBe('deny');
   });
 });

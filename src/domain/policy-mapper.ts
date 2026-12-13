@@ -16,6 +16,8 @@ export interface MapOutcomeParams {
   config: ApproverConfig;
   toolCall: PreToolUseToolCall;
   resolvedTargetPath?: string;
+  /** True when complete, host-verified user input is present to back high-risk authorization. */
+  hasTrustedUserEvidence?: boolean;
 }
 
 export function buildPermissionOverrides(
@@ -92,7 +94,14 @@ function formatDenyReason(
 export function mapOutcomeToHookOutput(
   params: MapOutcomeParams,
 ): PreToolUseOutput {
-  const { outcome, mode, config, toolCall, resolvedTargetPath } = params;
+  const {
+    outcome,
+    mode,
+    config,
+    toolCall,
+    resolvedTargetPath,
+    hasTrustedUserEvidence = true,
+  } = params;
 
   if (!outcome.ok) {
     const defaultDecision =
@@ -110,30 +119,49 @@ export function mapOutcomeToHookOutput(
   }
 
   const { result } = outcome;
-  const tag = `[${outcome.reviewerId} | ${result.risk}]`;
+  const auth = result.userAuthorization ?? 'unknown';
+  const tag = `[${outcome.reviewerId} | ${result.risk} | authz ${auth}]`;
+  const hasSufficientAuthorization =
+    hasTrustedUserEvidence && (auth === 'medium' || auth === 'high');
 
   if (result.verdict === 'allow') {
+    if (result.risk === 'critical') {
+      if (mode === 'nonblocking') {
+        return {
+          decision: 'deny',
+          reason: `${tag} ${formatDenyReason(result.reason, result.suggestedAlternative)}`,
+        };
+      }
+      return {
+        decision: 'force_ask',
+        reason: `${tag} ${result.reason}`,
+      };
+    }
+
     if (mode === 'strict' && result.risk !== 'low') {
       return {
         decision: 'ask',
         reason: `${tag} ${result.reason}`,
       };
     }
-    if (
-      mode === 'balanced' &&
-      (result.risk === 'high' || result.risk === 'critical')
-    ) {
+
+    if (result.risk === 'high' && !hasSufficientAuthorization) {
+      if (mode === 'nonblocking') {
+        return {
+          decision: 'deny',
+          reason: `${tag} ${formatDenyReason(
+            result.reason,
+            result.suggestedAlternative ??
+              'Request explicit user confirmation before performing this high-risk action.',
+          )}`,
+        };
+      }
       return {
         decision: 'ask',
         reason: `${tag} ${result.reason}`,
       };
     }
-    if (mode === 'nonblocking' && result.risk === 'critical') {
-      return {
-        decision: 'deny',
-        reason: `${tag} ${formatDenyReason(result.reason, result.suggestedAlternative)}`,
-      };
-    }
+
     return buildAllowOutput(
       `${tag} ${result.reason}`,
       config,

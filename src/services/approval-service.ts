@@ -4,8 +4,15 @@ import type {
   PreToolUseInput,
   PreToolUseOutput,
 } from '../contracts/agy-hook.js';
-import type { ApproverConfig } from '../contracts/config.js';
-import type { ReviewOutcome, ReviewRequest } from '../contracts/review.js';
+import type {
+  ApproverConfig,
+  TranscriptContextConfig,
+} from '../contracts/config.js';
+import type {
+  ReviewOutcome,
+  ReviewRequest,
+  ReviewTranscriptContext,
+} from '../contracts/review.js';
 import { buildCacheKey } from '../domain/cache-key.js';
 import {
   type AgyPermissionLists,
@@ -17,6 +24,10 @@ import {
   mapOutcomeToHookOutput,
 } from '../domain/policy-mapper.js';
 import { redactText, redactUnknown } from '../domain/redactor.js';
+import {
+  extractTrustedUserText,
+  type ParseTranscriptOptions,
+} from '../domain/transcript-parser.js';
 
 export type ReviewerRunner = (
   request: ReviewRequest,
@@ -29,6 +40,11 @@ export interface ApprovalServiceDeps {
   auditLog?: Pick<AuditLogger, 'write'>;
   now?: () => number;
   resolvePath?: (targetPath: string, cwd?: string) => string;
+  loadTranscriptContext?: (
+    transcriptPath: string | undefined,
+    config: TranscriptContextConfig,
+    options?: ParseTranscriptOptions,
+  ) => ReviewTranscriptContext | undefined;
 }
 
 export interface EvaluateContext {
@@ -207,18 +223,62 @@ export class ApprovalService {
     }
 
     const args = (input.toolCall.args ?? {}) as Record<string, unknown>;
+    const transformText = config.redactForReviewer ? redactText : undefined;
+    const rawContext =
+      config.context?.enabled &&
+      input.transcriptPath &&
+      this.deps.loadTranscriptContext
+        ? this.deps.loadTranscriptContext(
+            input.transcriptPath,
+            config.context,
+            {
+              transformText,
+            },
+          )
+        : undefined;
+    // Defensive second-pass redaction in case a custom injected loader ignores options.transformText.
+    const context: ReviewTranscriptContext | undefined = rawContext
+      ? config.redactForReviewer
+        ? {
+            trustedUserMessages: rawContext.trustedUserMessages.map((text) =>
+              redactText(text),
+            ),
+            recentEvidence: rawContext.recentEvidence.map((entry) => ({
+              role: entry.role,
+              text: redactText(entry.text),
+            })),
+            truncated: rawContext.truncated,
+            ...(rawContext.hasTruncatedUserMessage
+              ? { hasTruncatedUserMessage: true }
+              : {}),
+          }
+        : rawContext
+      : undefined;
+
+    const trustedLastUserInput = extractTrustedUserText(input.lastUserInput);
+    const hasLastUserInput = trustedLastUserInput !== undefined;
+    const hasCompleteTranscriptUser = Boolean(
+      context &&
+        context.trustedUserMessages.length > 0 &&
+        !context.hasTruncatedUserMessage,
+    );
+    const hasTrustedUserEvidence =
+      hasLastUserInput || hasCompleteTranscriptUser;
+
     const reviewRequest: ReviewRequest = {
       toolName: input.toolCall.name,
       args: config.redactForReviewer
         ? (redactUnknown(args) as Record<string, unknown>)
         : args,
       trigger: classification.trigger,
+      mode: config.mode,
       lastUserInput:
-        config.redactForReviewer && input.lastUserInput
-          ? redactText(input.lastUserInput)
-          : input.lastUserInput,
+        config.redactForReviewer && trustedLastUserInput
+          ? redactText(trustedLastUserInput)
+          : trustedLastUserInput,
       cwd: input.cwd,
       workspacePaths: input.workspacePaths ?? [],
+      ...(context ? { context } : {}),
     };
 
     const runner =
@@ -232,6 +292,7 @@ export class ApprovalService {
       config,
       toolCall: input.toolCall,
       resolvedTargetPath,
+      hasTrustedUserEvidence,
     });
 
     if (
@@ -264,6 +325,10 @@ export class ApprovalService {
       mode: config.mode,
       decision: output.decision,
       permissionOverrides: output.permissionOverrides,
+      risk: outcome.ok ? outcome.result.risk : undefined,
+      userAuthorization: outcome.ok
+        ? outcome.result.userAuthorization
+        : undefined,
       reason: output.reason ?? '',
       reviewerId: outcome.ok ? outcome.reviewerId : undefined,
       latencyMs: Math.max(0, now() - startedAt),

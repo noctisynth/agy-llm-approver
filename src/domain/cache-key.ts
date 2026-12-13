@@ -5,6 +5,7 @@ import {
   extractMcpTarget,
   isSandboxBypassed,
 } from './fast-path.js';
+import { extractTrustedUserText } from './transcript-parser.js';
 
 export interface CacheKeyResult {
   cacheable: boolean;
@@ -38,6 +39,13 @@ function sha256(raw: string): string {
  */
 export function buildCacheKey(input: PreToolUseInput): CacheKeyResult {
   const scope = input.rootConversationId || input.conversationId || 'default';
+  const trustedUserInput = extractTrustedUserText(input.lastUserInput);
+  const normalizedUserInput = (trustedUserInput ?? '')
+    .trim()
+    .replace(/\s+/g, ' ');
+  if (!normalizedUserInput) {
+    return { cacheable: false };
+  }
   const { toolCall } = input;
 
   if (toolCall.name === 'run_command') {
@@ -51,6 +59,7 @@ export function buildCacheKey(input: PreToolUseInput): CacheKeyResult {
     const key = sha256(
       JSON.stringify([
         scope,
+        normalizedUserInput,
         'run_command',
         input.cwd ?? '',
         bypassed,
@@ -70,6 +79,7 @@ export function buildCacheKey(input: PreToolUseInput): CacheKeyResult {
     const key = sha256(
       JSON.stringify([
         scope,
+        normalizedUserInput,
         'call_mcp_tool',
         serverName,
         toolName,

@@ -6,6 +6,7 @@ import {
   resolveRealPathForTarget,
 } from '../adapters/config-loader.js';
 import { FileSessionCache } from '../adapters/session-cache.js';
+import { readTranscriptContext } from '../adapters/transcript-context.js';
 import type {
   PreToolUseInput,
   PreToolUseOutput,
@@ -87,6 +88,7 @@ async function main(): Promise<void> {
     cache: new FileSessionCache(dataDir),
     auditLog: new AuditLogger(dataDir, loaded.config.audit.filePath),
     resolvePath: resolveRealPathForTarget,
+    loadTranscriptContext: readTranscriptContext,
   });
 
   const { output } = await service.evaluate({

@@ -122,9 +122,9 @@ agy-llm-approver test --tool run_command --cmd "curl -I https://example.com" --b
 
 | 模式 | 适用场景 | 放行边界 | 高风险 / 需升级动作 | 评审全部失败兜底 |
 | --- | --- | --- | --- | --- |
-| `balanced`（默认） | 日常开发 | 低 / 中风险自动 `allow` | 转为 `ask` / `force_ask` 人工确认 | `ask` |
-| `nonblocking` | 无人值守长任务（绝不弹窗） | 非 `critical` 的 `allow` 自动放行 | 转为 `deny` 并附替代建议，由主 Agent 自修正 | `deny`（可用 `onReviewerError` 覆盖） |
-| `strict` | 高敏仓库 | 仅低风险自动 `allow` | 其余一律 `ask` / `force_ask` | `force_ask` |
+| `balanced`（默认） | 日常开发 | 低 / 中风险，及用户充分授权（`userAuthorization` 为 `medium`/`high`）的受控高风险自动 `auto_approve` | 授权不足的高风险或 `escalate` 转为 `ask` / `force_ask` 人工确认 | `ask` |
+| `nonblocking` | 无人值守长任务（绝不弹窗） | 低 / 中风险，及用户充分授权的受控高风险自动 `auto_approve` | 授权不足的高风险、`critical` 或 `escalate` 转为 `deny` 并附替代建议，由主 Agent 自修正 | `deny`（可用 `onReviewerError` 覆盖） |
+| `strict` | 高敏仓库 | 仅低风险自动 `auto_approve` | 其余一律 `ask` / `force_ask` | `force_ask` |
 
 配置按以下优先级从高到低合并覆盖：
 
@@ -141,8 +141,9 @@ AGY_APPROVER_MODE=nonblocking agy
 ## 规则、缓存与审计
 
 - **静态规则（`rules`）**：可在全局或项目级配置中定义正则列表 `rules.allow`、`rules.deny`、`rules.review`（`enableDefaultDenyRules` 默认开启，自动拦截 `rm -rf /`、`mkfs`、`dd of=/dev/...`、管道执行远程脚本、敏感凭据外泄等高危命令）。插件同时读取 AGY 原生全局与工作区权限配置（`permissions.allow` / `ask` / `deny`）。
-- **会话缓存（`cache`）**：同一会话内已审批通过的规范化动作默认缓存 10 分钟（`ttlMs: 600000`，`maxEntries: 500`），避免重复等待模型响应。
-- **审计日志（`audit`）**：默认脱敏后追加写入 `~/.gemini/config/agy-llm-approver/audit.jsonl`（可通过 `audit.filePath` 或 `PLUGIN_DATA` 调整位置）。发往评审模型的上下文默认也经过脱敏（`redactForReviewer: true`）。
+- **会话缓存（`cache`）**：同一会话且同一用户请求（`lastUserInput`）下已审批通过的低风险规范化动作默认缓存 10 分钟（`ttlMs: 600000`，`maxEntries: 500`）；当用户发出新指令（如撤回授权）时自动失效重评，高风险动作不写入缓存。
+- **慢路径有界上下文（`context`）**：默认仅在进入慢路径评审时从 `transcriptPath` 尾部读取最多 `64KB`（`maxTailBytes: 65536`），拆分为可信用户指令（仅 `USER_EXPLICIT`）与不可信近期证据（助手回复/工具输出摘要，最多 4 条、每条先脱敏再截断至 600 字符），用于消解“推送到远端吧 / 没意见”等短指令指代。如对外部评审模型的隐私边界有更严格要求，可在配置中设置 `"context": { "enabled": false }` 关闭。
+- **审计日志（`audit`）**：默认脱敏后追加写入 `~/.gemini/config/agy-llm-approver/audit.jsonl`（记录 `decision`、`permissionOverrides`、`risk`、`userAuthorization` 等字段，可通过 `audit.filePath` 或 `PLUGIN_DATA` 调整位置）。发往评审模型的参数与上下文默认均经过脱敏（`redactForReviewer: true`）。
 
 ## CLI 命令速查
 

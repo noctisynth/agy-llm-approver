@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { resolveEffectiveApiKey } from '../src/adapters/llm-reviewer.js';
+import { z } from 'zod';
+import {
+  LENIENT_REVIEW_RESULT_SCHEMA,
+  resolveEffectiveApiKey,
+  WIRE_REVIEW_RESULT_SCHEMA,
+} from '../src/adapters/llm-reviewer.js';
 
 describe('resolveEffectiveApiKey', () => {
   test('prefers explicit apiKey over env or baseURL fallback', () => {
@@ -47,5 +52,30 @@ describe('resolveEffectiveApiKey', () => {
         env: { GEMINI_API_KEY: 'gem-key' },
       }),
     ).toBe('gem-key');
+  });
+
+  test('wire schema marks all properties required for OpenAI strict structured outputs while lenient schema defaults legacy fields', () => {
+    const jsonSchema = z.toJSONSchema(WIRE_REVIEW_RESULT_SCHEMA) as {
+      properties?: Record<string, unknown>;
+      required?: string[];
+    };
+    const propKeys = Object.keys(jsonSchema.properties ?? {}).sort();
+    const requiredKeys = [...(jsonSchema.required ?? [])].sort();
+    expect(requiredKeys).toEqual(propKeys);
+    expect(requiredKeys).toEqual([
+      'reason',
+      'risk',
+      'suggestedAlternative',
+      'userAuthorization',
+      'verdict',
+    ]);
+
+    const legacy = LENIENT_REVIEW_RESULT_SCHEMA.parse({
+      verdict: 'allow',
+      risk: 'high',
+      reason: 'Legacy CLI reviewer without userAuthorization.',
+    });
+    expect(legacy.userAuthorization).toBe('unknown');
+    expect(legacy.suggestedAlternative).toBeUndefined();
   });
 });

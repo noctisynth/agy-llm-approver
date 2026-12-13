@@ -2,6 +2,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { PreToolUseDecision } from '../contracts/agy-hook.js';
 import type { PostureMode } from '../contracts/config.js';
+import type { RiskLevel, UserAuthorization } from '../contracts/review.js';
 import { redactText, redactUnknown } from '../domain/redactor.js';
 
 export interface AuditRecord {
@@ -13,6 +14,8 @@ export interface AuditRecord {
   mode: PostureMode;
   decision: PreToolUseDecision;
   permissionOverrides?: string[];
+  risk?: RiskLevel;
+  userAuthorization?: UserAuthorization;
   reason: string;
   reviewerId?: string;
   latencyMs: number;

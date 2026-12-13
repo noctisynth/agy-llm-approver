@@ -7,6 +7,7 @@ describe('buildCacheKey', () => {
       conversationId: 'child-1',
       rootConversationId: 'root-1',
       cwd: '/workspace/app',
+      lastUserInput: 'Check HTTP headers',
       toolCall: {
         name: 'run_command',
         args: {
@@ -19,6 +20,7 @@ describe('buildCacheKey', () => {
       conversationId: 'child-2',
       rootConversationId: 'root-1',
       cwd: '/workspace/app',
+      lastUserInput: 'Check   HTTP   headers',
       toolCall: {
         name: 'run_command',
         args: {
@@ -64,6 +66,7 @@ describe('buildCacheKey', () => {
 
     const mcp1 = buildCacheKey({
       conversationId: 's1',
+      lastUserInput: 'Query docs',
       toolCall: {
         name: 'call_mcp_tool',
         args: {
@@ -75,6 +78,7 @@ describe('buildCacheKey', () => {
     });
     const mcp2 = buildCacheKey({
       conversationId: 's1',
+      lastUserInput: 'Query docs',
       toolCall: {
         name: 'call_mcp_tool',
         args: {
@@ -86,5 +90,46 @@ describe('buildCacheKey', () => {
     });
     expect(mcp1.cacheable).toBe(true);
     expect(mcp1.key).toBe(mcp2.key);
+
+    const missingUserInput = buildCacheKey({
+      conversationId: 's1',
+      toolCall: {
+        name: 'call_mcp_tool',
+        args: {
+          ServerName: 'docs',
+          ToolName: 'get',
+          Arguments: { a: 1, b: 2 },
+        },
+      },
+    });
+    expect(missingUserInput.cacheable).toBe(false);
+
+    const syntheticUserInput = buildCacheKey({
+      conversationId: 's1',
+      lastUserInput: '<SYSTEM_MESSAGE>[AUTONOMOUS WAKEUP]</SYSTEM_MESSAGE>',
+      toolCall: {
+        name: 'call_mcp_tool',
+        args: {
+          ServerName: 'docs',
+          ToolName: 'get',
+          Arguments: { a: 1, b: 2 },
+        },
+      },
+    });
+    expect(syntheticUserInput.cacheable).toBe(false);
+
+    const revoked = buildCacheKey({
+      conversationId: 's1',
+      lastUserInput: 'Stop calling docs MCP',
+      toolCall: {
+        name: 'call_mcp_tool',
+        args: {
+          ServerName: 'docs',
+          ToolName: 'get',
+          Arguments: { a: 1, b: 2 },
+        },
+      },
+    });
+    expect(revoked.key).not.toBe(mcp1.key);
   });
 });

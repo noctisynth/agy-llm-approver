@@ -92,6 +92,14 @@ export interface AuditConfig {
   filePath?: string;
 }
 
+export interface TranscriptContextConfig {
+  enabled: boolean;
+  maxTailBytes: number;
+  maxUserMessages: number;
+  maxEvidenceEntries: number;
+  maxEntryChars: number;
+}
+
 export interface ApproverConfig {
   mode: PostureMode;
   onReviewerError?: ReviewerErrorAction;
@@ -101,6 +109,7 @@ export interface ApproverConfig {
   totalTimeoutMs: number;
   cache: CacheConfig;
   audit: AuditConfig;
+  context: TranscriptContextConfig;
   rules: StaticRules;
   reviewers: ReviewerTarget[];
 }
@@ -118,6 +127,13 @@ export const DEFAULT_CONFIG: ApproverConfig = {
   },
   audit: {
     enabled: true,
+  },
+  context: {
+    enabled: true,
+    maxTailBytes: 65_536,
+    maxUserMessages: 3,
+    maxEvidenceEntries: 4,
+    maxEntryChars: 600,
   },
   rules: {
     enableDefaultDenyRules: true,

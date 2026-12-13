@@ -32,9 +32,28 @@ const SECRET_PATTERNS: ReadonlyArray<{
   },
   {
     pattern:
-      /\b([A-Za-z0-9_]*(?:api[_-]?key|token|secret|password|passwd|auth))\s*([:=])\s*(['"]?)([^\s'"&;]+)\3/gi,
-    replace: (_match: string, name: string, sep: string, quote: string) =>
-      `${name}${sep}${quote}[REDACTED]${quote}`,
+      /"([A-Za-z0-9_-]*(?:api[_-]?key|token|secret|password|passwd|authorization))"\s*:\s*"(?:[^"\\\r\n]|\\.)*"/gi,
+    replace: '"$1": "[REDACTED]"',
+  },
+  {
+    pattern:
+      /'([A-Za-z0-9_-]*(?:api[_-]?key|token|secret|password|passwd|authorization))'\s*:\s*'(?:[^'\\\r\n]|\\.)*'/gi,
+    replace: "'$1': '[REDACTED]'",
+  },
+  {
+    pattern:
+      /\b([A-Za-z0-9_]*(?:api[_-]?key|token|secret|password|passwd|auth))\s*([:=])\s*"(?:[^"\\\r\n]|\\.)*"/gi,
+    replace: '$1$2"[REDACTED]"',
+  },
+  {
+    pattern:
+      /\b([A-Za-z0-9_]*(?:api[_-]?key|token|secret|password|passwd|auth))\s*([:=])\s*'(?:[^'\\\r\n]|\\.)*'/gi,
+    replace: "$1$2'[REDACTED]'",
+  },
+  {
+    pattern:
+      /\b([A-Za-z0-9_]*(?:api[_-]?key|token|secret|password|passwd|auth))\s*([:=])\s*([^\s'"&;]+)/gi,
+    replace: '$1$2[REDACTED]',
   },
 ];
 
