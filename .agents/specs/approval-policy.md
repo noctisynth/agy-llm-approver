@@ -19,7 +19,7 @@
    - `call_mcp_tool` 未命中静态白名单；
    - 用户在配置中显式标记需评审的自定义规则。
 
-> **宿主行为边界**：`PreToolUse` 负载结构、`deny` 阻断反馈以及交互式 TUI 中 `BypassSandbox: true` 返回 `allow` + `permissionOverrides` 的免弹窗放行效果均已真机实测确认（见 [PreToolUse 实测记录](../evidence/agy-pretooluse-behavior.md)）。由于部分账号不可用 `--mode auto`，本地快/慢路径过滤不依赖宿主是否开启原生 `auto` 模式。
+> **宿主行为边界**：`PreToolUse` 负载结构、`deny` 阻断反馈以及交互式 TUI 中返回 `auto_approve` + `permissionOverrides` 对 `run_command`（`BypassSandbox: true`）和 `call_mcp_tool` 的免弹窗放行效果均已真机实测确认（见 [PreToolUse 实测记录](../evidence/agy-pretooluse-behavior.md)）。由于部分账号不可用 `--mode auto`，本地快/慢路径过滤不依赖宿主是否开启原生 `auto` 模式。
 
 ## 2. 可配置审批姿态（Posture）
 
@@ -34,7 +34,7 @@
 
 | 评审结果 | `nonblocking`（全自动无阻塞） | `balanced`（分级折中，默认） | `strict`（保守） |
 | --- | --- | --- | --- |
-| 低风险且符合 `lastUserInput` | `allow` | `allow` | `allow` |
+| 低风险且符合 `lastUserInput` | `auto_approve` | `auto_approve` | `auto_approve` |
 | 中风险但可改写/可沙箱替代 | `deny`（附替代建议，让主 Agent 自修正） | `deny`（附替代建议） | `ask` |
 | 高风险 / 不可逆破坏 / 明显越权 | `deny`（阻断并解释原因，不弹窗卡死） | `ask`（或 `force_ask`） | `force_ask` / `deny` |
 | 评审模型全部失败或超时 | `deny`（默认，保持无阻塞；可通过 `onReviewerError: "ask"` 覆盖） | `ask` | `force_ask` |
@@ -49,12 +49,12 @@
    - `risk`: `"low" | "medium" | "high" | "critical"`
    - `reason`: 面向主 Agent 或用户的简洁中文/英文说明
    - `suggestedAlternative`（可选）：当判定为 `deny` 时给主 Agent 的安全替代建议
-5. **映射回 AGY 协议**：由纯策略层将 `(verdict, risk, mode)` 映射为 AGY `PreToolUse` 所需的 `{ decision, reason, permissionOverrides? }`。
+5. **映射回 AGY 协议**：由纯策略层将 `(verdict, risk, mode)` 映射为 AGY `PreToolUse` 所需的 `{ decision, reason, permissionOverrides? }`。其中本地快路径透传返回 `decision: "allow"`；经评审通过、会话缓存命中或命中自定义 `rules.allow` 的主动审批放行返回 `decision: "auto_approve"`，并在开启 `emitPermissionOverrides` 时附带对应工具的精确 `permissionOverrides`（`command(...)`、`mcp(<server>/<tool>)`、`write_file(<path>)`）。
 
 ## 4. 缓存、审计与失败兜底
 
 1. **会话缓存**：对同一 `rootConversationId ?? conversationId` 下审批通过的规范化动作签名（如 `BypassSandbox` 的同类只读查询或命令前缀）支持可配置 TTL 缓存，避免重复等待模型；高风险或含路径/重定向变体的命令不做宽泛缓存。
-2. **审计日志**：以 JSONL 追加写入插件数据目录（`PLUGIN_DATA`），记录时间戳、工具名、快/慢路径、命中的模型与耗时、最终 `decision` 与 `reason`；写入前对常见密钥模式（Token、API Key、Authorization 头）做脱敏。
+2. **审计日志**：以 JSONL 追加写入插件数据目录（`PLUGIN_DATA`），记录时间戳、工具名、快/慢路径、命中的模型与耗时、最终 `decision`、`permissionOverrides` 与 `reason`；写入前对常见密钥模式（Token、API Key、Authorization 头）做脱敏。
 3. **Fail-safe 兜底**：由于 AGY 对用户级 Hook 报错默认 fail-open，进程必须全局捕获同步与异步异常，保证退出码恒为 `0` 并输出合法 JSON。
 
 ## 5. 验收标准

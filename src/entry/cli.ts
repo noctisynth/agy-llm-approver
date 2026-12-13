@@ -179,6 +179,7 @@ async function runCli(): Promise<void> {
     const summary = {
       mode: loaded.config.mode,
       onReviewerError: loaded.config.onReviewerError ?? null,
+      emitPermissionOverrides: loaded.config.emitPermissionOverrides,
       globalConfigPath: loaded.globalConfigPath,
       projectConfigPath: loaded.projectConfigPath ?? null,
       loadedFiles: loaded.loadedFiles,

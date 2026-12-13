@@ -10,10 +10,12 @@ import { buildCacheKey } from '../domain/cache-key.js';
 import {
   type AgyPermissionLists,
   classifyToolCall,
-  extractCommandLine,
   extractTargetPath,
 } from '../domain/fast-path.js';
-import { mapOutcomeToHookOutput } from '../domain/policy-mapper.js';
+import {
+  buildAllowOutput,
+  mapOutcomeToHookOutput,
+} from '../domain/policy-mapper.js';
 import { redactText, redactUnknown } from '../domain/redactor.js';
 
 export type ReviewerRunner = (
@@ -42,24 +44,6 @@ export interface EvaluateResult {
   path: 'fast' | 'cache' | 'slow';
   trigger: string;
   reviewerId?: string;
-}
-
-function buildAllowWithOverride(
-  reason: string,
-  config: ApproverConfig,
-  input: PreToolUseInput,
-): PreToolUseOutput {
-  if (config.emitPermissionOverrides && input.toolCall.name === 'run_command') {
-    const cmd = extractCommandLine(input.toolCall).trim();
-    if (cmd.length > 0) {
-      return {
-        decision: 'allow',
-        reason,
-        permissionOverrides: [`command(${cmd})`],
-      };
-    }
-  }
-  return { decision: 'allow', reason };
 }
 
 /**
@@ -110,10 +94,18 @@ export class ApprovalService {
     });
 
     if (classification.kind === 'fast_allow') {
-      const output: PreToolUseOutput = {
-        decision: 'allow',
-        reason: classification.reason,
-      };
+      const output: PreToolUseOutput =
+        classification.reason === 'static-allow-rule'
+          ? buildAllowOutput(
+              classification.reason,
+              config,
+              input.toolCall,
+              resolvedTargetPath,
+            )
+          : {
+              decision: 'allow',
+              reason: classification.reason,
+            };
       this.writeAudit(config, {
         ts: new Date(startedAt).toISOString(),
         conversationId: input.rootConversationId ?? input.conversationId,
@@ -122,6 +114,7 @@ export class ApprovalService {
         trigger: classification.reason,
         mode: config.mode,
         decision: output.decision,
+        permissionOverrides: output.permissionOverrides,
         reason: classification.reason,
         latencyMs: Math.max(0, now() - startedAt),
       });
@@ -141,6 +134,7 @@ export class ApprovalService {
         trigger: 'deny-rule',
         mode: config.mode,
         decision: output.decision,
+        permissionOverrides: output.permissionOverrides,
         reason: classification.reason,
         latencyMs: Math.max(0, now() - startedAt),
         argsPreview: input.toolCall.args,
@@ -161,6 +155,7 @@ export class ApprovalService {
         trigger: 'ask-rule',
         mode: config.mode,
         decision: output.decision,
+        permissionOverrides: output.permissionOverrides,
         reason: classification.reason,
         latencyMs: Math.max(0, now() - startedAt),
       });
@@ -175,10 +170,11 @@ export class ApprovalService {
     if (cacheKeyInfo.cacheable && cacheKeyInfo.key && this.deps.cache) {
       const cached = this.deps.cache.get(cacheKeyInfo.key, startedAt);
       if (cached) {
-        const output = buildAllowWithOverride(
+        const output = buildAllowOutput(
           `[cache | ${cached.reviewerId}] ${cached.reason}`,
           config,
-          input,
+          input.toolCall,
+          resolvedTargetPath,
         );
         this.writeAudit(config, {
           ts: new Date(startedAt).toISOString(),
@@ -188,6 +184,7 @@ export class ApprovalService {
           trigger: classification.trigger,
           mode: config.mode,
           decision: output.decision,
+          permissionOverrides: output.permissionOverrides,
           reason: output.reason ?? '',
           reviewerId: cached.reviewerId,
           latencyMs: Math.max(0, now() - startedAt),
@@ -234,13 +231,14 @@ export class ApprovalService {
       mode: config.mode,
       config,
       toolCall: input.toolCall,
+      resolvedTargetPath,
     });
 
     if (
       outcome.ok &&
       outcome.result.verdict === 'allow' &&
       outcome.result.risk === 'low' &&
-      output.decision === 'allow' &&
+      (output.decision === 'allow' || output.decision === 'auto_approve') &&
       cacheKeyInfo.cacheable &&
       cacheKeyInfo.key &&
       this.deps.cache
@@ -265,6 +263,7 @@ export class ApprovalService {
       trigger: classification.trigger,
       mode: config.mode,
       decision: output.decision,
+      permissionOverrides: output.permissionOverrides,
       reason: output.reason ?? '',
       reviewerId: outcome.ok ? outcome.reviewerId : undefined,
       latencyMs: Math.max(0, now() - startedAt),

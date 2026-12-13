@@ -93,7 +93,7 @@ describe('ApprovalService', () => {
       });
 
       expect(first.path).toBe('slow');
-      expect(first.output.decision).toBe('allow');
+      expect(first.output.decision).toBe('auto_approve');
       expect(reviewCalls).toBe(1);
 
       currentTime += 5_000;
@@ -117,7 +117,7 @@ describe('ApprovalService', () => {
       });
 
       expect(second.path).toBe('cache');
-      expect(second.output.decision).toBe('allow');
+      expect(second.output.decision).toBe('auto_approve');
       expect(reviewCalls).toBe(1);
     } finally {
       rmSync(tmpDir, { recursive: true, force: true });
@@ -156,5 +156,86 @@ describe('ApprovalService', () => {
 
     expect(seenCommand).not.toContain('top_secret_xyz');
     expect(seenCommand).toContain('[REDACTED]');
+  });
+
+  test('emits mcp(server/tool) permissionOverrides on slow-path, cache-hit, and static-allow paths', async () => {
+    const tmpDir = mkdtempSync(path.join(os.tmpdir(), 'agy-approver-mcp-'));
+    try {
+      let reviewCalls = 0;
+      const cache = new FileSessionCache(tmpDir);
+      const service = new ApprovalService({
+        cache,
+        reviewerRunner: async () => {
+          reviewCalls++;
+          return {
+            ok: true,
+            reviewerId: 'mock-llm',
+            latencyMs: 20,
+            result: {
+              verdict: 'allow',
+              risk: 'low',
+              reason: 'Read-only MCP tool.',
+            },
+          };
+        },
+      });
+
+      const mcpInput = {
+        conversationId: 'conv-mcp',
+        cwd: '/workspace/app',
+        workspacePaths: ['/workspace/app'],
+        lastUserInput: 'List wakeup rules',
+        toolCall: {
+          name: 'call_mcp_tool',
+          args: {
+            ServerName: 'noema-harness_noema-wakeup',
+            ToolName: 'wakeup_rule_list',
+            Arguments: {},
+          },
+        },
+      };
+
+      const first = await service.evaluate({
+        input: mcpInput,
+        config: DEFAULT_CONFIG,
+        recursionActive: false,
+      });
+      expect(first.path).toBe('slow');
+      expect(first.output.decision).toBe('auto_approve');
+      expect(first.output.permissionOverrides).toEqual([
+        'mcp(noema-harness_noema-wakeup/wakeup_rule_list)',
+      ]);
+
+      const second = await service.evaluate({
+        input: mcpInput,
+        config: DEFAULT_CONFIG,
+        recursionActive: false,
+      });
+      expect(second.path).toBe('cache');
+      expect(second.output.decision).toBe('auto_approve');
+      expect(second.output.permissionOverrides).toEqual([
+        'mcp(noema-harness_noema-wakeup/wakeup_rule_list)',
+      ]);
+      expect(reviewCalls).toBe(1);
+
+      const staticAllow = await service.evaluate({
+        input: mcpInput,
+        config: {
+          ...DEFAULT_CONFIG,
+          rules: {
+            ...DEFAULT_CONFIG.rules,
+            allow: ['^mcp\\(noema-harness_noema-wakeup/wakeup_rule_list\\)$'],
+          },
+        },
+        recursionActive: false,
+      });
+      expect(staticAllow.path).toBe('fast');
+      expect(staticAllow.output.decision).toBe('auto_approve');
+      expect(staticAllow.output.permissionOverrides).toEqual([
+        'mcp(noema-harness_noema-wakeup/wakeup_rule_list)',
+      ]);
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { DEFAULT_CONFIG } from '../src/contracts/config.js';
 import type { ReviewOutcome } from '../src/contracts/review.js';
-import { mapOutcomeToHookOutput } from '../src/domain/policy-mapper.js';
+import {
+  buildPermissionOverrides,
+  mapOutcomeToHookOutput,
+} from '../src/domain/policy-mapper.js';
 
 const cmdToolCall = {
   name: 'run_command',
@@ -26,10 +29,81 @@ describe('mapOutcomeToHookOutput', () => {
       config: DEFAULT_CONFIG,
       toolCall: cmdToolCall,
     });
-    expect(out.decision).toBe('allow');
+    expect(out.decision).toBe('auto_approve');
     expect(out.permissionOverrides).toEqual([
       'command(curl -I https://example.com)',
     ]);
+  });
+
+  test('attaches mcp(server/tool) permissionOverrides for call_mcp_tool and skips incomplete targets', () => {
+    const outcome: ReviewOutcome = {
+      ok: true,
+      reviewerId: 'test-model',
+      latencyMs: 90,
+      result: {
+        verdict: 'allow',
+        risk: 'low',
+        reason: 'Read-only MCP query.',
+      },
+    };
+    const mcpOut = mapOutcomeToHookOutput({
+      outcome,
+      mode: 'nonblocking',
+      config: { ...DEFAULT_CONFIG, mode: 'nonblocking' },
+      toolCall: {
+        name: 'call_mcp_tool',
+        args: {
+          ServerName: 'noema-harness_noema-wakeup',
+          ToolName: 'wakeup_rule_list',
+          Arguments: {},
+        },
+      },
+    });
+    expect(mcpOut.decision).toBe('auto_approve');
+    expect(mcpOut.permissionOverrides).toEqual([
+      'mcp(noema-harness_noema-wakeup/wakeup_rule_list)',
+    ]);
+
+    const incompleteOut = mapOutcomeToHookOutput({
+      outcome,
+      mode: 'nonblocking',
+      config: { ...DEFAULT_CONFIG, mode: 'nonblocking' },
+      toolCall: {
+        name: 'call_mcp_tool',
+        args: { ServerName: 'only-server' },
+      },
+    });
+    expect(incompleteOut.decision).toBe('auto_approve');
+    expect(incompleteOut.permissionOverrides).toBeUndefined();
+
+    expect(
+      buildPermissionOverrides({
+        name: 'call_mcp_tool',
+        args: { ServerName: '*', ToolName: '*' },
+      }),
+    ).toBeUndefined();
+  });
+
+  test('attaches write_file(...) permissionOverrides for write_file and edit_file', () => {
+    expect(
+      buildPermissionOverrides(
+        {
+          name: 'write_file',
+          args: { Path: '/tmp/out.txt' },
+        },
+        '/private/tmp/out.txt',
+      ),
+    ).toEqual(['write_file(/tmp/out.txt)', 'write_file(/private/tmp/out.txt)']);
+
+    expect(
+      buildPermissionOverrides(
+        {
+          name: 'edit_file',
+          args: { Path: '/Users/demo/notes.md' },
+        },
+        '/Users/demo/notes.md',
+      ),
+    ).toEqual(['write_file(/Users/demo/notes.md)']);
   });
 
   test('nonblocking turns escalate and critical-allow into deny without blocking', () => {

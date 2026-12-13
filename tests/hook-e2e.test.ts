@@ -152,4 +152,43 @@ describe('Hook E2E and bundle isolation', () => {
     expect(res.parsed.decision).toBe('allow');
     expect(res.parsed.reason).toBe('recursion-guard');
   });
+
+  test('static-allow call_mcp_tool exits 0 with auto_approve and mcp permissionOverrides', async () => {
+    const tmpDir = mkdtempSync(path.join(os.tmpdir(), 'agy-hook-mcp-'));
+    try {
+      const cfgPath = path.join(tmpDir, 'config.json');
+      writeFileSync(
+        cfgPath,
+        JSON.stringify({
+          mode: 'nonblocking',
+          rules: { allow: ['^mcp\\(demo/ping\\)$'] },
+          reviewers: [],
+        }),
+      );
+
+      const res = await invokeHook(
+        JSON.stringify({
+          hookEventName: 'PreToolUse',
+          conversationId: 'e2e-mcp',
+          cwd: REPO_ROOT,
+          workspacePaths: [REPO_ROOT],
+          toolCall: {
+            name: 'call_mcp_tool',
+            args: { ServerName: 'demo', ToolName: 'ping', Arguments: {} },
+          },
+        }),
+        {
+          AGY_APPROVER_CONFIG: cfgPath,
+          PLUGIN_DATA: tmpDir,
+        },
+        ['bun', DIST_HOOK_JS],
+      );
+
+      expect(res.exitCode).toBe(0);
+      expect(res.parsed.decision).toBe('auto_approve');
+      expect(res.parsed.permissionOverrides).toEqual(['mcp(demo/ping)']);
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });

@@ -47,11 +47,15 @@
 
 - 当 `write_file` 目标路径落在其他会话的 `brain/<other-conversation-id>/` 目录时，即使 `PreToolUse` 返回 `{"decision": "allow"}`，工具本身仍报错 `files must be written to the correct artifact directory: ...`。这是工具层硬约束，而非权限审批拦截。
 
-### 6. 交互式 TUI 中 `BypassSandbox: true` 免弹窗放行已实测成立
+### 6. 交互式 TUI 免弹窗放行实测边界（`allow` vs `auto_approve`）
 
-- 在真实交互式 `agy` TUI 会话中，当全局插件对原本需要人工确认的 `run_command`（`BypassSandbox: true`）返回 `{"decision": "allow", "permissionOverrides": ["command(...)"]}` 时，宿主会直接跳过人工确认框并执行命令（包含首次慢路径 LLM 评审放行，以及同会话第二次调用的缓存命中放行）。
-- 相比之下，无头 `agy -p` 模式自身不会弹出确认框（即使 Hook 显式返回 `{"decision": "ask"}` 也会直接放行），因此免弹窗行为须以交互式 TUI 实测为准。
-- 注：本次未单独拆分测试“仅返回 `decision: "allow"` 而不附带 `permissionOverrides`”的对照组，插件默认开启 `emitPermissionOverrides: true`。
+- **`allow` 与 `auto_approve` 语义差异**：AGY 线上 `PreToolUse` 协议区分 `allow`（Hook 层无异议透传，仍交回宿主默认策略决定）与 `auto_approve`（当宿主默认策略本应弹窗确认时主动抑制弹窗放行，仍尊重显式 `deny`/`ask` 规则）。离线内置 `hooks.md` 仅列举了 `allow`/`deny`/`ask`/`force_ask`，遗漏了 `auto_approve`。
+- **`call_mcp_tool` 对照实测结论**：
+  - 仅返回 `{"decision": "allow"}` 或 `{"decision": "allow", "permissionOverrides": ["mcp(<ServerName>/<ToolName>)"]}` 时，AGY 交互式 TUI 仍会弹出人工确认框（手动拒绝时宿主报错 `user denied permission for mcp(<ServerName>/<ToolName>)`）。
+  - 改为返回 `{"decision": "auto_approve", "permissionOverrides": ["mcp(<ServerName>/<ToolName>)"]}` 后，交互式 TUI 直接跳过人工确认框并执行 MCP 工具调用（已实测确认零弹窗）。
+- **`run_command`（`BypassSandbox: true`）免弹窗成立**：返回 `permissionOverrides: ["command(<cmd>)"]` 时，交互式 TUI 会跳过人工确认框直接执行命令（慢路径评审与会话缓存命中均已实测成立）。
+- **无头模式差异**：无头 `agy -p` 模式自身不会弹出确认框（即使 Hook 显式返回 `{"decision": "ask"}` 也会直接放行），因此免弹窗行为须以交互式 TUI 实测为准。
+- **插件侧实现**：本地快路径透传（沙箱内命令、工作区内写文件、AGY 原生白名单、防递归）保持 `decision: "allow"`；主动审批放行（慢路径评审通过、会话缓存命中、自定义 `static-allow-rule`）统一返回 `decision: "auto_approve"` 并在默认开启 `emitPermissionOverrides: true` 时附带精确 `permissionOverrides`（`command(...)`、`mcp(<server>/<tool>)`、`write_file(<path>)`），同时将脱敏后的 `permissionOverrides` 写入审计日志。
 
 ### 7. 插件校验与宿主路径保护边界
 

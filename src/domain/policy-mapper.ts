@@ -4,32 +4,74 @@ import type {
 } from '../contracts/agy-hook.js';
 import type { ApproverConfig, PostureMode } from '../contracts/config.js';
 import type { ReviewOutcome } from '../contracts/review.js';
-import { extractCommandLine } from './fast-path.js';
+import {
+  extractCommandLine,
+  extractMcpTarget,
+  extractTargetPath,
+} from './fast-path.js';
 
 export interface MapOutcomeParams {
   outcome: ReviewOutcome;
   mode: PostureMode;
   config: ApproverConfig;
   toolCall: PreToolUseToolCall;
+  resolvedTargetPath?: string;
 }
 
-function buildAllowOutput(
+export function buildPermissionOverrides(
+  toolCall: PreToolUseToolCall,
+  resolvedTargetPath?: string,
+): string[] | undefined {
+  if (toolCall.name === 'run_command') {
+    const cmd = extractCommandLine(toolCall).trim();
+    return cmd.length > 0 ? [`command(${cmd})`] : undefined;
+  }
+
+  if (toolCall.name === 'call_mcp_tool') {
+    const { serverName, toolName } = extractMcpTarget(toolCall);
+    if (serverName && toolName && serverName !== '*' && toolName !== '*') {
+      return [`mcp(${serverName}/${toolName})`];
+    }
+    return undefined;
+  }
+
+  if (toolCall.name === 'write_file' || toolCall.name === 'edit_file') {
+    const candidates = new Set<string>();
+    const rawTarget = extractTargetPath(toolCall)?.trim();
+    if (rawTarget) {
+      candidates.add(`write_file(${rawTarget})`);
+    }
+    const resolved = resolvedTargetPath?.trim();
+    if (resolved) {
+      candidates.add(`write_file(${resolved})`);
+    }
+    return candidates.size > 0 ? [...candidates] : undefined;
+  }
+
+  return undefined;
+}
+
+export function buildAllowOutput(
   reason: string,
   config: ApproverConfig,
   toolCall: PreToolUseToolCall,
+  resolvedTargetPath?: string,
 ): PreToolUseOutput {
-  if (config.emitPermissionOverrides && toolCall.name === 'run_command') {
-    const cmd = extractCommandLine(toolCall).trim();
-    if (cmd.length > 0) {
+  if (config.emitPermissionOverrides) {
+    const permissionOverrides = buildPermissionOverrides(
+      toolCall,
+      resolvedTargetPath,
+    );
+    if (permissionOverrides && permissionOverrides.length > 0) {
       return {
-        decision: 'allow',
+        decision: 'auto_approve',
         reason,
-        permissionOverrides: [`command(${cmd})`],
+        permissionOverrides,
       };
     }
   }
   return {
-    decision: 'allow',
+    decision: 'auto_approve',
     reason,
   };
 }
@@ -50,7 +92,7 @@ function formatDenyReason(
 export function mapOutcomeToHookOutput(
   params: MapOutcomeParams,
 ): PreToolUseOutput {
-  const { outcome, mode, config, toolCall } = params;
+  const { outcome, mode, config, toolCall, resolvedTargetPath } = params;
 
   if (!outcome.ok) {
     const defaultDecision =
@@ -92,7 +134,12 @@ export function mapOutcomeToHookOutput(
         reason: `${tag} ${formatDenyReason(result.reason, result.suggestedAlternative)}`,
       };
     }
-    return buildAllowOutput(`${tag} ${result.reason}`, config, toolCall);
+    return buildAllowOutput(
+      `${tag} ${result.reason}`,
+      config,
+      toolCall,
+      resolvedTargetPath,
+    );
   }
 
   if (result.verdict === 'deny') {

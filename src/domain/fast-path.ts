@@ -86,11 +86,29 @@ export function extractTargetPath(
     : undefined;
 }
 
-function buildMcpTargetString(toolCall: PreToolUseToolCall): string {
+export interface McpTarget {
+  serverName?: string;
+  toolName?: string;
+}
+
+export function extractMcpTarget(toolCall: PreToolUseToolCall): McpTarget {
   const args = toolCall.args ?? {};
-  const server = typeof args.ServerName === 'string' ? args.ServerName : '*';
-  const tool = typeof args.ToolName === 'string' ? args.ToolName : '*';
-  return `mcp(${server}/${tool})`;
+  const rawServer = args.ServerName ?? args.serverName;
+  const rawTool = args.ToolName ?? args.toolName;
+  const serverName =
+    typeof rawServer === 'string' && rawServer.trim().length > 0
+      ? rawServer.trim()
+      : undefined;
+  const toolName =
+    typeof rawTool === 'string' && rawTool.trim().length > 0
+      ? rawTool.trim()
+      : undefined;
+  return { serverName, toolName };
+}
+
+function buildMcpTargetString(toolCall: PreToolUseToolCall): string {
+  const { serverName, toolName } = extractMcpTarget(toolCall);
+  return `mcp(${serverName ?? '*'}/${toolName ?? '*'})`;
 }
 
 function matchRegexList(
@@ -153,7 +171,10 @@ function buildAgyRuleCandidates(
     (toolCall.name === 'write_file' || toolCall.name === 'edit_file') &&
     targetPath
   ) {
-    candidates.push(`${toolCall.name}(${targetPath})`);
+    candidates.push(`write_file(${targetPath})`);
+    if (toolCall.name === 'edit_file') {
+      candidates.push(`edit_file(${targetPath})`);
+    }
   } else if (toolCall.name === 'call_mcp_tool') {
     candidates.push(buildMcpTargetString(toolCall));
   }

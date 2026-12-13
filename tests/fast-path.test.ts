@@ -189,5 +189,27 @@ describe('classifyToolCall', () => {
       },
     });
     expect(deniedMcp.kind).toBe('fast_deny');
+
+    const allowedEditViaWriteRule = classifyToolCall({
+      input: {
+        toolCall: {
+          name: 'edit_file',
+          args: { Path: '/external/notes.md' },
+        },
+      },
+      config: DEFAULT_CONFIG,
+      recursionActive: false,
+      resolvedTargetPath: '/external/notes.md',
+      resolvedAllowedRoots: ['/workspace/project'],
+      agyPermissions: {
+        allow: ['write_file(/external/*)'],
+        ask: [],
+        deny: [],
+      },
+    });
+    expect(allowedEditViaWriteRule).toEqual({
+      kind: 'fast_allow',
+      reason: 'agy-allow-rule',
+    });
   });
 });

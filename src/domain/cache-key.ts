@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto';
 import type { PreToolUseInput } from '../contracts/agy-hook.js';
-import { extractCommandLine, isSandboxBypassed } from './fast-path.js';
+import {
+  extractCommandLine,
+  extractMcpTarget,
+  isSandboxBypassed,
+} from './fast-path.js';
 
 export interface CacheKeyResult {
   cacheable: boolean;
@@ -62,9 +66,7 @@ export function buildCacheKey(input: PreToolUseInput): CacheKeyResult {
 
   if (toolCall.name === 'call_mcp_tool') {
     const args = toolCall.args ?? {};
-    const serverName =
-      typeof args.ServerName === 'string' ? args.ServerName : '';
-    const toolName = typeof args.ToolName === 'string' ? args.ToolName : '';
+    const { serverName = '', toolName = '' } = extractMcpTarget(toolCall);
     const key = sha256(
       JSON.stringify([
         scope,

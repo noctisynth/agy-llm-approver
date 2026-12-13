@@ -12,6 +12,7 @@ export interface AuditRecord {
   trigger: string;
   mode: PostureMode;
   decision: PreToolUseDecision;
+  permissionOverrides?: string[];
   reason: string;
   reviewerId?: string;
   latencyMs: number;
@@ -30,6 +31,9 @@ export class AuditLogger {
       mkdirSync(path.dirname(this.filePath), { recursive: true });
       const sanitized: AuditRecord = {
         ...record,
+        permissionOverrides: record.permissionOverrides?.map((item) =>
+          redactText(item),
+        ),
         reason: redactText(record.reason),
         argsPreview:
           record.argsPreview !== undefined

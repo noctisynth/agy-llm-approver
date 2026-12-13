@@ -18,7 +18,13 @@ export interface PreToolUseInput {
   workspacePaths?: string[];
 }
 
-export type PreToolUseDecision = 'allow' | 'deny' | 'ask' | 'force_ask';
+export type PreToolUseDecision =
+  | 'allow'
+  | 'auto_approve'
+  | 'deny'
+  | 'ask'
+  | 'force_ask'
+  | 'deny_unless_prior_grant';
 
 export interface PreToolUseOutput {
   decision: PreToolUseDecision;
